@@ -4,7 +4,7 @@
 import config_i from 'interfaces/config';
 
 // UTILS
-import { freeze, random, sysgmt } from '../utils/common';
+import { random, sysgmt } from '../utils/common';
 
 import {
   socket_wallet_connect_solana,
@@ -31,88 +31,56 @@ import {
 const config: config_i = {
   // ENV
   ENV_HOST: process.env.HOST || '127.0.0.1',
-
   ENV_PORT: Number(process.env.PORT) || 3001,
   ENV_PORT_SOCKET: Number(process.env.PORT_SOCKET) || 3002,
-
   ENV_COOKIE_NAME: process.env.COOKIE_NAME || 'sid',
   ENV_COOKIE_LIFETIME_MS: 1000 * 60 * 60 * 24,
-
   ENV_DB_URL: process.env.DB_URL || 'mongodb://127.0.0.1:27017',
   ENV_DB_NAME: process.env.DB_NAME || 'server',
-
   ENV_REDIS_URL: process.env.ENV_REDIS_URL || 'redis://127.0.0.1:6379',
-
   ENV_ROLE_KEY_ADMIN: random() || process.env.ROLE_KEY_ADMIN || '',
   ENV_ROLE_KEY_USER: process.env.ROLE_KEY_USER || random(),
-
   ENV_EMAIL_HOST: process.env.EMAIL_HOST || 'smtp.gmail.com',
   ENV_EMAIL_USERNAME: process.env.EMAIL_USERNAME || 'info@server.com',
   ENV_EMAIL_PASSWORD: process.env.EMAIL_PASSWORD || '',
-
   ENV_URL_API: process.env.URL_API || 'https://api.server.com',
   ENV_URL_UI: process.env.URL_UI || 'https://server.com',
   ENV_URL_UI_LOCAL: process.env.URL_UI_LOCAL || 'http://127.0.0.1:3000',
-
   ENV_API_KEY_CAPTCHA: process.env.API_KEY_CAPTCHA || '',
-
   ENV_API_KEY_EXCHANGE: process.env.API_KEY_EXCHANGE || '',
-
-  ENV_API_KEY_GARANTI: process.env.API_KEY_GARANTI || '',
-  ENV_API_KEY_GARANTI_SWITCH: process.env.API_KEY_GARANTI_SWITCH || '',
-  ENV_API_KEY_GARANTI_SWITCH_PASSWORD:
-    process.env.API_KEY_GARANTI_SWITCH_PASSWORD || '',
-  ENV_API_KEY_GARANTI_MERCHANT: process.env.API_KEY_GARANTI_MERCHANT || '',
-  ENV_API_KEY_GARANTI_TERMINAL: process.env.API_KEY_GARANTI_TERMINAL || '',
-  ENV_API_KEY_GARANTI_USER: process.env.API_KEY_GARANTI_USER || '',
-  ENV_API_KEY_GARANTI_PASSWORD: process.env.API_KEY_GARANTI_PASSWORD || '',
-  ENV_API_KEY_GARANTI_STORE: process.env.API_KEY_GARANTI_STORE || '',
-
+  ENV_API_KEY_STRIPE: process.env.API_KEY_STRIPE || '',
+  ENV_API_KEY_STRIPE_WH: process.env.API_KEY_STRIPE_WH || '',
   ENV_API_KEY_HELIUS: process.env.API_KEY_HELIUS || '',
   ENV_API_KEY_INFURA: process.env.API_KEY_INFURA || '',
 
   // ENDPOINTS
-
-  // static
   endpoint_static_root: '/',
   endpoint_static_images_id: '/images/:id',
-  // auth
-  endpoint_user_profile: '/profile', // PUBLIC
-  endpoint_user_sessions: '/sessions', // AUTH
-  endpoint_user_signin: '/signin', // PUBLIC
-  endpoint_user_signup: '/signup', // PUBLIC
-  endpoint_user_signout: '/signout', // AUTH
-  endpoint_user_email_verify: '/email-verify/:code', // PUBLIC
-  endpoint_user_email_change: '/email-change', // AUTH
-  endpoint_user_password_change: '/password-change', // AUTH
-  endpoint_user_password_reset: '/password-reset', // PUBLIC
-  // emails
-  endpoint_mail_verification_link: '/mail-verification-link', // AUTH
-  endpoint_mail_password_reset_link: '/mail-password-reset-link', // PUBLIC
-  // settings
-  endpoint_settings: '/settings', // PUBLIC
-  endpoint_settings_cities: '/settings/cities', // PUBLIC
-  endpoint_settings_districts: '/settings/districts', // PUBLIC
-  endpoint_settings_neighbourhoods: '/settings/neighbourhoods', // PUBLIC
-  // cards
-  endpoint_cards: '/cards', // AUTH
-  // products
-  endpoint_products: '/products', // PUBLIC
+  endpoint_user_profile: '/profile',
+  endpoint_user_sessions: '/sessions',
+  endpoint_user_signin: '/signin',
+  endpoint_user_signup: '/signup',
+  endpoint_user_signout: '/signout',
+  endpoint_user_email_verify: '/email-verify/:code',
+  endpoint_user_email_change: '/email-change',
+  endpoint_user_password_change: '/password-change',
+  endpoint_user_password_reset: '/password-reset',
+  endpoint_mail_verification_link: '/mail-verification-link',
+  endpoint_mail_password_reset_link: '/mail-password-reset-link',
+  endpoint_settings: '/settings',
+  endpoint_settings_cities: '/settings/cities',
+  endpoint_settings_districts: '/settings/districts',
+  endpoint_settings_neighbourhoods: '/settings/neighbourhoods',
+  endpoint_cards: '/cards',
+  endpoint_products: '/products',
   endpoint_products_id: '/products/:_id',
-  // orders
-  endpoint_orders: '/orders', // AUTH ?store_id=123
+  endpoint_orders: '/orders',
   endpoint_orders_delivery: '/orders/:code',
-  // endpoint_orders_delivery: "/orders/delivery/:code"
-  // provisions
   endpoint_provisions: '/provisions',
   endpoint_provisions_payments: '/provisions/payments',
-  // wallets
   endpoint_wallets: '/wallets',
-  // coupons
-  endpoint_coupons: '/coupons', // STORE
-  // reviews
+  endpoint_coupons: '/coupons',
   endpoint_reviews: '/reviews',
-  // admin
   endpoint_admin_mail_send: '/admin/mail-send',
   endpoint_admin_settings: '/admin/settings',
   endpoint_admin_products: '/admin/products',
@@ -246,7 +214,5 @@ const config: config_i = {
     */
   ],
 };
-
-freeze(config);
 
 export default config;

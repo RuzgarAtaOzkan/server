@@ -20,7 +20,7 @@ This project follows a **strict**, **conservative coding style**:
 - Only official RPC APIs
 - Less AI, more handwritten code
 
-The goal is **boring**, **readable**, **auditable code** that behaves predictably in production.
+The goal is **readable**, **auditable code** that behaves predictably in production.
 
 ## Features
 
@@ -29,11 +29,11 @@ The goal is **boring**, **readable**, **auditable code** that behaves predictabl
 - **MongoDB** for persistent storage
 - **Redis** for fast cookie-based authentication
 - **Signup** / **email verification** / **password reset** etc...
+- **hCaptcha** protection
+- **Exchange rate support**
+- **Stripe** payment integration
 - **Solana & Ethereum wallet generation** (no third-party libraries)
 - **Solana & Ethereum payments** via fast RPC sockets
-- **Garanti BBVA** payment integration
-- **Exchange rate support**
-- **hCaptcha** protection
 
 ---
 
@@ -97,11 +97,11 @@ WantedBy=multi-user.target
 
 You must obtain API keys for the following services:
 
-- **hCaptcha**
-- **ExchangeRate-API**
-- **Garanti BBVA**
-- **Helius** (Solana RPC API)
-- **Infura** (Ethereum RPC API)
+- **hCaptcha** (https://www.hcaptcha.com/)
+- **ExchangeRate-API** (https://app.exchangerate-api.com)
+- **Stripe** (https://stripe.com)
+- **Helius** (https://www.helius.dev/)
+- **Infura** (https://www.infura.io/)
 
 ### Environment Variables
 
@@ -148,15 +148,11 @@ URL_UI_LOCAL=http://127.0.0.1:3000
 # https://app.exchangerate-api.com
 API_KEY_EXCHANGE=...
 
-# https://dev.garantibbva.com.tr/sanalpos-satis-pesin-3dli
-API_KEY_GARANTI=...
-API_KEY_GARANTI_SWITCH=...
-API_KEY_GARANTI_SWITCH_PASSWORD=...
-API_KEY_GARANTI_MERCHANT=...
-API_KEY_GARANTI_TERMINAL=...
-API_KEY_GARANTI_USER=...
-API_KEY_GARANTI_PASSWORD=...
-API_KEY_GARANTI_STORE=...
+# https://stripe.com
+# Stripe Secret Key
+API_KEY_STRIPE=sk_...
+# Stripe Webhook Secret
+API_KEY_STRIPE_WH=whsec_...
 
 # https://www.helius.dev/
 API_KEY_HELIUS=...

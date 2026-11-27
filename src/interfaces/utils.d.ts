@@ -1,5 +1,9 @@
-// MODULES
-import { Document } from 'mongodb';
+// COMMON
+export interface common_basket_item_i {
+  readonly _id: string;
+  readonly quantity: number;
+  readonly price: number;
+}
 
 // SERVICES
 export interface user_profile_i {

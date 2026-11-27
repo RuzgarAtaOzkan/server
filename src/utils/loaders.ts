@@ -381,7 +381,7 @@ export async function socket_wallet_connect_ethereum(
 
     // remove the transaction objects whose values of "to" are null
     // and add the "to" values to accounts array to find corresponding documents in wallets
-    let transactions_length: number = 0; // new transactions length
+    let txnslen: number = 0; // new transactions length
     for (let i: number = 0; i < transactions.length; i++) {
       if (transactions[i].to === null) {
         for (let j = i; j < transactions.length; j++) {
@@ -389,14 +389,12 @@ export async function socket_wallet_connect_ethereum(
             continue;
           }
 
+          // .assign() is a shallow copy, we just need the
+          // fields on the first layer such as "to"
           transactions[i] = Object.assign({}, transactions[j]);
-
           accounts.push(transactions[i].to.toLowerCase());
-
           transactions[j].to = null;
-
-          transactions_length++;
-
+          txnslen++;
           break;
         }
 
@@ -404,23 +402,19 @@ export async function socket_wallet_connect_ethereum(
       }
 
       accounts.push(transactions[i].to.toLowerCase());
-      transactions_length++;
+      txnslen++;
     }
 
-    transactions.length = transactions_length;
+    transactions.length = txnslen;
 
     const wallets: Document[] = await options.db.wallets
       .find({ public: { $in: accounts }, status: 0 })
-      .limit(256)
+      .limit(512)
       .toArray();
 
     // wallets[i].public => transactions[txn, txn, txn, txn]
     for (let i: number = 0; i < wallets.length; i++) {
       for (let j: number = 0; j < transactions.length; j++) {
-        if (transactions[j].to === null) {
-          continue;
-        }
-
         if (wallets[i].public !== transactions[j].to.toLowerCase()) {
           continue;
         }
@@ -609,7 +603,7 @@ export async function cron_wallet_scan_solana(
     }
   }
 
-  const limit: number = 64; // chunk size, helius RPC API accepts maximum 100 addresses at once
+  const limit: number = 99; // chunk size, helius RPC API accepts maximum 100 addresses at once
   let skip: number = 0;
 
   while (true) {

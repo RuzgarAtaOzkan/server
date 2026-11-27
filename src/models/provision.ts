@@ -10,9 +10,20 @@ const model: model_i = {
   name: 'provisions',
   indexes: [
     // [{ keys...}, { values...}]
-    [{ created_at: 1 }, { expireAfterSeconds: 3600 }],
+    [
+      { stripe_id: 1 },
+      {
+        unique: true,
+        partialFilterExpression: { stripe_id: { $type: config.type_string } },
+      },
+    ],
   ],
   properties: {
+    stripe_id: {
+      bsonType: config.type_string,
+      description: 'Stripe checkout session ID',
+    },
+
     // contact info
     name: {
       bsonType: config.type_string, // user name
@@ -40,7 +51,7 @@ const model: model_i = {
 
     basket: {
       bsonType: config.type_string,
-      // "[{ _id: "67c07abf2625563b826ce16b", quantity: 2 }]"
+      // "[{ "_id": "67c07abf2625563b826ce16b", "quantity": 2 }]"
     },
 
     created_at: {

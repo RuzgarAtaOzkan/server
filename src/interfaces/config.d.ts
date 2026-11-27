@@ -46,14 +46,8 @@ export default interface config_i {
   readonly ENV_URL_UI_LOCAL: string;
   readonly ENV_API_KEY_CAPTCHA: string;
   readonly ENV_API_KEY_EXCHANGE: string;
-  readonly ENV_API_KEY_GARANTI: string;
-  readonly ENV_API_KEY_GARANTI_SWITCH: string;
-  readonly ENV_API_KEY_GARANTI_SWITCH_PASSWORD: string;
-  readonly ENV_API_KEY_GARANTI_MERCHANT: string;
-  readonly ENV_API_KEY_GARANTI_TERMINAL: string;
-  readonly ENV_API_KEY_GARANTI_USER: string;
-  readonly ENV_API_KEY_GARANTI_PASSWORD: string;
-  readonly ENV_API_KEY_GARANTI_STORE: string;
+  readonly ENV_API_KEY_STRIPE: string;
+  readonly ENV_API_KEY_STRIPE_WH: string;
   readonly ENV_API_KEY_HELIUS: string;
   readonly ENV_API_KEY_INFURA: string;
 

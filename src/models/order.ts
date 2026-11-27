@@ -10,6 +10,7 @@ const model: model_i = {
   name: 'orders',
   indexes: [
     // [{ keys...}, { values...}]
+    [{ stripe_id: 1 }, { unique: true }],
     [
       { delivery_code: 1 },
       {
@@ -21,6 +22,11 @@ const model: model_i = {
     ],
   ],
   properties: {
+    stripe_id: {
+      bsonType: config.type_string,
+      description: 'Stripe checkout session ID',
+    },
+
     // contact info
     name: {
       bsonType: config.type_string, // user name

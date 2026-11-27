@@ -31,7 +31,7 @@ export interface services_i {
 export interface route_i {
   method: http_method_t;
   url: string;
+  preParsing: Function | undefined;
   preValidation: Function | undefined;
   handler: Function;
-  schema?: any;
 }

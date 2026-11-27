@@ -95,6 +95,7 @@ export async function validate_user(
   const user: Document | null = await validate_client(request, reply, options);
 
   if (user === null) {
+    reply.status(401).send('ERR_UNAUTHORIZED');
     return null;
   }
 
@@ -111,6 +112,7 @@ export async function validate_admin(
   const user: Document | null = await validate_client(request, reply, options);
 
   if (user === null) {
+    reply.status(401).send('ERR_UNAUTHORIZED');
     return null;
   }
 

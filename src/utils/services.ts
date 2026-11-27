@@ -6,7 +6,11 @@ import validator from 'validator';
 
 // INTERFACES
 import { Document, ObjectId } from 'mongodb';
-import { options_i, redis_session_i } from 'interfaces/loaders';
+import {
+  options_i,
+  redis_session_i,
+  redis_settings_i,
+} from 'interfaces/loaders';
 import { user_profile_i, wallet_i } from 'interfaces/utils';
 import {
   mail_resend_verification_link_credentials_i,
@@ -23,11 +27,15 @@ import {
   user_signup_credentials_i,
 } from 'interfaces/services';
 
+// TYPES
+import { common_basket_t } from 'types/utils';
+
 // CONFIG
 import config from '../config';
 
 // UTILS/COMMON
 import {
+  freeze,
   random,
   str_remove_space,
   strrmspc,
@@ -224,9 +232,12 @@ export class common_validator_init {
   }
 
   static async validate_basket(
-    basket: any[],
+    basket: common_basket_t,
     options: options_i,
-  ): Promise<void> {
+  ): Promise<common_basket_t> {
+    // incase if you want to consume the product details of the basket
+    // allignment of the products is same as the basket array
+
     if (typeof basket !== config.type_object) {
       throw 'ERR_INVALID_BASKET';
     }
@@ -282,12 +293,15 @@ export class common_validator_init {
       basket[i] = {
         _id: basket[i]._id.toLowerCase(), // lowered product id
         quantity: basket[i].quantity, // user quantity
-        price: basket[i].quantity * product.price, // calculated price
+        price: basket[i].quantity * product.price, // calculated price of the current quantities (item)
       };
-
-      // basket[i]._id = basket[i]._id.toLowerCase();
-      // basket[i].price = product.price * basket[i].quantity;
     }
+
+    // deep freeze not just freezes the array
+    // but also freezes the items inside it
+    freeze(basket);
+
+    return basket;
   }
 }
 
@@ -506,6 +520,10 @@ export class user_validator_init {
       throw 'ERR_INVALID_USER_AGENT';
     }
 
+    if (validator.isAscii(credentials.uid) === false) {
+      throw 'ERR_INVALID_UID';
+    }
+
     // ---
 
     const user: Document | null = await this.options.db.users.findOne({
@@ -578,8 +596,7 @@ export class user_validator_init {
       '-1',
     ]);
 
-    // check if the sid exists inside the user' own sessions pool
-
+    // check if the sid exists inside the user' own sessions: pool
     let exists: boolean = false;
     for (let i: number = 0; i < sessions.length; i++) {
       if (sessions[i] === credentials.sid) {
@@ -937,7 +954,8 @@ export class user_validator_init {
   }
 }
 
-// generates a new session id and add it to the redis session: namespace, also add it to the sessions pool of redis
+// generates a new session id and add it to the redis
+// session: namespace, also add it to the sessions pool of redis
 export async function user_create_session(
   payload: redis_session_i,
   options: options_i,
@@ -978,7 +996,8 @@ export async function user_create_session(
   const lua: string = `
     redis.call("LPUSH", KEYS[1], ARGV[1]);
 
-    local expired_sessions = redis.call("LRANGE", KEYS[1], ARGV[2], -1);
+    local limit = tonumber(ARGV[2]);
+    local expired_sessions = redis.call("LRANGE", KEYS[1], limit, -1);
 
     if #expired_sessions > 0 then
       local expired_keys = {};
@@ -988,14 +1007,14 @@ export async function user_create_session(
       redis.call("DEL", unpack(expired_keys));
     end
 
-    redis.call("LTRIM", KEYS[1], 0, ARGV[2] - 1);
+    redis.call("LTRIM", KEYS[1], 0, limit - 1);
 
     return ARGV[1];
     `;
 
   await options.redis.eval(lua, {
     keys: ['sessions:' + payload.user_id],
-    arguments: [sid, 16], // newly generated sid string, sessions list limit
+    arguments: [sid, '16'], // newly generated sid string, sessions list limit
   });
 
   return sid;
@@ -1779,6 +1798,8 @@ export async function order_generate_delivery_code(
 
 export function order_create_doc(credentials: any): Document {
   const doc: Document = {
+    stripe_id: credentials.stripe_id,
+
     // contact info
     name: str_remove_space(credentials.name),
     email: str_remove_space(credentials.email).toLowerCase(),
@@ -1821,7 +1842,7 @@ export class provision_validator_init {
     }
   }
 
-  async create_provision(credentials: any): Promise<void> {
+  async create_provision(credentials: any): Promise<Document[]> {
     if (typeof credentials.name !== config.type_string) {
       throw 'ERR_INVALID_NAME';
     }
@@ -1832,6 +1853,10 @@ export class provision_validator_init {
 
     if (typeof credentials.phone !== config.type_string) {
       throw 'ERR_INVALID_PHONE';
+    }
+
+    if (typeof credentials.currency !== config.type_string) {
+      throw 'ERR_INVALID_CURRENCY';
     }
 
     // ---
@@ -1848,17 +1873,20 @@ export class provision_validator_init {
       throw 'ERR_LONG_PHONE';
     }
 
-    // ---
-
-    credentials.name = str_remove_space(credentials.name);
-    credentials.email = str_remove_space(credentials.email);
-    credentials.phone = str_remove_space(credentials.phone);
+    if (credentials.currency.length > 4) {
+      throw 'ERR_INVALID_CURRENCY';
+    }
 
     // ---
 
-    if (
-      new RegExp(/^[a-zA-ZÇçĞğİıÖöŞşÜü ]+$/).test(credentials.name) === false
-    ) {
+    credentials.name = strrmspc(credentials.name);
+    credentials.email = strrmspc(credentials.email).toLowerCase();
+    credentials.phone = strrmspc(credentials.phone);
+    credentials.currency = strrmspc(credentials.currency).toLowerCase();
+
+    // ---
+
+    if (validator.isAscii(credentials.name) === false) {
       throw 'ERR_INVALID_NAME';
     }
 
@@ -1870,14 +1898,46 @@ export class provision_validator_init {
       throw 'ERR_INVALID_PHONE';
     }
 
+    if (validator.isAlpha(credentials.currency) === false) {
+      throw 'ERR_INVALID_CURRENCY';
+    }
+
     // ---
 
+    const settings: redis_settings_i = JSON.parse(
+      await this.options.redis.GET('settings'),
+    );
+
+    if (settings.exchange[credentials.currency] === undefined) {
+      throw 'ERR_INVALID_CURRENCY';
+    }
+
+    // ---
+
+    // common_validator_init.validate_card(credentials);
     common_validator_init.validate_address(credentials);
-    common_validator_init.validate_card(credentials);
     await common_validator_init.validate_basket(
       credentials.basket,
       this.options,
     );
+
+    const products_promises: Promise<Document>[] = [];
+    for (let i: number = 0; i < credentials.basket.length; i++) {
+      products_promises.push(
+        this.options.db.products.findOne({
+          _id: ObjectId.createFromHexString(credentials.basket[i]._id),
+        }),
+      );
+    }
+
+    const products: Document[] = await Promise.all(products_promises);
+    for (let i: number = 0; i < products.length; i++) {
+      if (products[i] === null) {
+        throw 'ERR_MISSING_PRODUCT';
+      }
+    }
+
+    // ---
 
     if (credentials.coupon === config.type_string) {
       if (credentials.coupon.length > 16) {
@@ -1926,87 +1986,127 @@ export class provision_validator_init {
         throw 'ERR_CAPTCHA';
       }
     }
+
+    return products;
   }
 
   async create_order(credentials: any): Promise<Document> {
-    // https://apisales.garantibbva.com.tr
-
-    if (credentials.url !== 'https://api.garantibbva.com') {
-      // throw 'ERR_INVALID_URL';
+    if (typeof credentials.signature !== config.type_string) {
+      throw 'ERR_INVALID_SIGN';
     }
 
-    // Örnek: mdStatus kontrolü
-    if (credentials.mdStatus !== '1') {
-      // 3D doğrulama başarısız
-      throw 'ERR_INVALID_MDSTATUS';
+    if (credentials.body.type !== 'checkout.session.completed') {
+      throw 'ERR_INVALID_TYPE';
     }
 
-    // Örnek: returnCode kontrolü
-    if (credentials.returnCode !== '00') {
-      // İşlem başarısız
-      throw 'ERR_INVALID_RETURNCODE';
+    let timestamp: string | null = null;
+    let expected: string | null = null;
+
+    const signatures: string[] = credentials.signature.split(',');
+    for (let i: number = 0; i < signatures.length; i++) {
+      const parts: string[] = signatures[i].split('=');
+
+      if (parts[0] === 't') {
+        timestamp = parts[1];
+        continue;
+      }
+
+      if (parts[0] === 'v1') {
+        expected = parts[1];
+      }
     }
 
-    if (credentials.procReturnCode !== '00') {
-      throw 'ERR_INVALID_PROCRETURNCODE';
+    if (timestamp === null || expected === null) {
+      throw 'ERR_INVALID_SIGN';
+    }
+
+    const sign: string = timestamp + '.' + credentials.rawbody;
+
+    // 4. Compute HMAC-SHA256 using your webhook secret
+    const hmac: string = crypto
+      .createHmac('sha256', config.ENV_API_KEY_STRIPE_WH)
+      .update(sign, 'utf-8')
+      .digest('hex');
+
+    const hmac_buffer: Uint8Array = Buffer.from(hmac, 'hex');
+    const expected_buffer: Uint8Array = Buffer.from(expected, 'hex');
+
+    if (hmac_buffer.length !== expected_buffer.length) {
+      throw 'ERR_INVALID_SIGN';
+    }
+
+    if (crypto.timingSafeEqual(hmac_buffer, expected_buffer) === false) {
+      throw 'ERR_INVALID_SIGN';
+    }
+
+    const settings: redis_settings_i = JSON.parse(
+      await this.options.redis.GET('settings'),
+    );
+
+    if (typeof credentials.body.data !== config.type_object) {
+      throw 'ERR_INVALID_DATA';
+    }
+
+    if (typeof credentials.body.data.object !== config.type_object) {
+      throw 'ERR_INVALID_OBJECT';
+    }
+
+    if (
+      typeof credentials.body.data.object.amount_total !== config.type_number
+    ) {
+      throw 'ERR_INVALID_AMOUNT';
+    }
+
+    if (typeof credentials.body.data.object.currency !== config.type_string) {
+      throw 'ERR_INVALID_CURRENCY';
+    }
+
+    // exchange value
+    const exchange: number =
+      settings.exchange[credentials.body.data.object.currency];
+
+    if (exchange === undefined) {
+      throw 'ERR_INVALID_CURRENCY';
+    }
+
+    if (typeof credentials.body.data.object.metadata !== config.type_object) {
+      throw 'ERR_INVALID_METADATA';
+    }
+
+    if (
+      ObjectId.isValid(credentials.body.data.object.metadata.provision_id) ===
+      false
+    ) {
+      throw 'ERR_INVALID_PROVISION_ID';
     }
 
     const provision: Document | null = await this.options.db.provisions.findOne(
       {
-        _id: ObjectId.createFromHexString(credentials.orderId),
+        _id: ObjectId.createFromHexString(
+          credentials.body.data.object.metadata.provision_id,
+        ),
       },
     );
 
     if (provision === null) {
-      // provision document deleted from TTL, user waited so long to process 3D secure
-
-      // TODO: refund process
-      // ..
-
       throw 'ERR_MISSING_PROVISION';
-    }
-
-    const hash_data: string =
-      config.ENV_API_KEY_GARANTI_SWITCH +
-      credentials.orderId +
-      credentials.txnType +
-      credentials.txnAmount +
-      credentials.txnInstallmentCount +
-      credentials.successUrl +
-      credentials.failureUrl +
-      credentials.txnTimestamp +
-      credentials.txnCurrencyCode +
-      config.ENV_API_KEY_GARANTI_SWITCH_PASSWORD;
-
-    const hash: string = crypto
-      .createHash('sha256')
-      .update(hash_data, 'utf-8')
-      .digest('hex')
-      .toUpperCase();
-
-    if (hash !== credentials.hashData) {
-      throw 'ERR_INVALID_HASH';
     }
 
     provision.basket = JSON.parse(provision.basket);
 
-    let price: number = 0; // (USD) total price of the basket
+    let price: number = 0; // total price of the basket
     for (let i: number = 0; i < provision.basket.length; i++) {
-      price = price + provision.basket[i].price;
+      price += provision.basket[i].price;
     }
 
-    const settings = JSON.parse(await this.options.redis.GET('settings'));
+    price = price * exchange;
 
-    // const price_exchange_margin: number = 0.97; // incase exchange increase during transaction
-    const price_exchange: number =
-      price * settings.exchange[credentials.currencyCode];
-    //* price_exchange_margin;
+    const amount: number =
+      (credentials.body.data.object.amount_total / 100) * exchange;
 
-    if (credentials.txnAmount < price_exchange) {
-      // TODO: refund process
-      // ..
-
-      throw 'ERR_INSUFFICIENT_AMOUNT';
+    // provision.basket.price is always in USD
+    if (amount < price) {
+      throw 'ERR_INVALID_PRICE';
     }
 
     return provision;
@@ -2016,14 +2116,14 @@ export class provision_validator_init {
 export function provision_create_doc(credentials: any): Document {
   const doc: Document = {
     // contact info
-    name: str_remove_space(credentials.name),
-    email: str_remove_space(credentials.email).toLowerCase(),
-    phone: str_remove_space(credentials.phone),
+    name: strrmspc(credentials.name),
+    email: strrmspc(credentials.email).toLowerCase(),
+    phone: strrmspc(credentials.phone),
 
     // address
-    city: str_remove_space(credentials.city).toLowerCase(),
-    district: str_remove_space(credentials.district).toLowerCase(),
-    address: str_remove_space(credentials.address),
+    city: strrmspc(credentials.city).toLowerCase(),
+    district: strrmspc(credentials.district).toLowerCase(),
+    address: strrmspc(credentials.address),
     zip: credentials.zip,
 
     basket: JSON.stringify(credentials.basket),

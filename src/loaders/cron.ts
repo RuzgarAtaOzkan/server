@@ -6,13 +6,112 @@ import { execSync } from 'node:child_process';
 import { CronJob } from 'cron';
 
 // INTERFACES
-import { options_i } from 'interfaces/loaders';
+import { options_i, redis_settings_i } from 'interfaces/loaders';
 
 // CONFIG
 import config from '../config';
 
-// UTILS
+// UTILS/COMMON
 import { sleep } from '../utils/common';
+
+// exchange API is expensive, use occasionally
+async function redis_update_exchange(options: options_i): Promise<void> {
+  const settings: redis_settings_i = JSON.parse(
+    await options.redis.GET('settings'),
+  );
+
+  const url: string =
+    'https://v6.exchangerate-api.com/v6/' +
+    config.ENV_API_KEY_EXCHANGE +
+    '/latest/USD';
+
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+  });
+
+  if (res.ok === false) {
+    const err: string = await res.text(); // close the TCP connection by consuming the body buffer
+    console.warn(err);
+    return;
+  }
+
+  const data: any = await res.json();
+
+  for (const key in data.conversion_rates) {
+    // lower all the fields
+    settings.exchange[key.toLowerCase()] = data.conversion_rates[key];
+  }
+
+  await options.redis.SET('settings', JSON.stringify(settings));
+}
+
+async function redis_update_blockchain_prices(
+  options: options_i,
+): Promise<void> {
+  const settings: redis_settings_i = JSON.parse(
+    await options.redis.GET('settings'),
+  );
+
+  for (let i: number = 0; i < config.blockchains.length; i++) {
+    const res = await fetch(config.blockchains[i].url_binance_price, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+    });
+
+    if (res.ok === false) {
+      const err: string = await res.text();
+      console.warn(err);
+      return;
+    }
+
+    const data: any = await res.json();
+
+    settings.blockchains[i].price = Number(data.price);
+
+    await sleep(1000);
+  }
+
+  await options.redis.SET('settings', JSON.stringify(settings));
+}
+
+// execute blockchains all wallet_scan functions (wallet_scan, wallet_scan_withdraw, wallet_scan_refund) to scan & process for incoming transactions
+async function wallet_scan(options: options_i): Promise<void> {
+  const wallet_scan_promises: Promise<void>[] = [];
+
+  for (let i: number = 0; i < config.blockchains.length; i++) {
+    wallet_scan_promises.push(config.blockchains[i].wallet_scan(options));
+
+    /*
+    wallet_scan_promises.push(
+      config.blockchains[i].wallet_scan_withdraw(options)
+    );
+
+    wallet_scan_promises.push(
+      config.blockchains[i].wallet_scan_refund(options)
+    );  
+    */
+  }
+
+  await Promise.all(wallet_scan_promises);
+}
+
+// execute collected socket clients send function from options to prevent connection drops
+function socket_ping(options: options_i): void {
+  for (let i: number = 0; i < options.sockets.length; i++) {
+    if (options.sockets[i].readyState !== WebSocket.OPEN) {
+      continue;
+    }
+
+    options.sockets[i].send(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        method: 'ping',
+        id: 1,
+      }),
+    );
+  }
+}
 
 async function mongodb_backup(
   path: string = '/var/backups/' + config.ENV_DB_NAME,
@@ -103,8 +202,10 @@ async function mongodb_backup(
   // execute with node child process
   const stdout = execSync(command);
 
-  // copy files from /var/backups/server/2025-04-01/server => /var/backups/server/2025-04-01
-  const files = fs.readdirSync(path + '/' + name + '/' + config.ENV_DB_NAME);
+  // copy files from /var/backups/iksirbaz/2025-04-01/iksirbaz => /var/backups/iksirbaz/2025-04-01
+  const files: string[] = fs.readdirSync(
+    path + '/' + name + '/' + config.ENV_DB_NAME,
+  );
 
   for (let i: number = 0; i < files.length; i++) {
     const source: string =
@@ -121,116 +222,24 @@ async function mongodb_backup(
   });
 }
 
-// exchange API is expensive, use occasionally
-async function redis_update_exchange(options: options_i): Promise<void> {
-  const settings = JSON.parse(await options.redis.GET('settings'));
-
-  const url: string =
-    'https://v6.exchangerate-api.com/v6/' +
-    config.ENV_API_KEY_EXCHANGE +
-    '/latest/USD';
-
-  const res = await fetch(url, {
-    method: 'GET',
-    headers: { Accept: 'application/json' },
-  });
-
-  if (res.ok === false) {
-    const err: string = await res.text(); // close the TCP connection by consuming the body buffer
-    console.warn(err);
-    return;
-  }
-
-  const data: any = await res.json();
-
-  settings.exchange = data.conversion_rates;
-
-  await options.redis.SET('settings', JSON.stringify(settings));
-}
-
-async function redis_update_blockchain_prices(
-  options: options_i,
-): Promise<void> {
-  const settings = JSON.parse(await options.redis.GET('settings'));
-
-  for (let i: number = 0; i < config.blockchains.length; i++) {
-    const res = await fetch(config.blockchains[i].url_binance_price, {
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-    });
-
-    if (res.ok === false) {
-      const err: string = await res.text();
-      console.warn(err);
-      return;
-    }
-
-    const data: any = await res.json();
-
-    settings.blockchains[i].price = Number(data.price);
-
-    await sleep(1000);
-  }
-
-  await options.redis.SET('settings', JSON.stringify(settings));
-}
-
-// execute blockchains all wallet_scan functions (wallet_scan, wallet_scan_withdraw, wallet_scan_refund) to scan & process for incoming transactions
-async function wallet_scan(options: options_i): Promise<void> {
-  const wallet_scan_promises: Promise<void>[] = [];
-
-  for (let i: number = 0; i < config.blockchains.length; i++) {
-    wallet_scan_promises.push(config.blockchains[i].wallet_scan(options));
-
-    /*
-    wallet_scan_promises.push(
-      config.blockchains[i].wallet_scan_withdraw(options)
-    );
-
-    wallet_scan_promises.push(
-      config.blockchains[i].wallet_scan_refund(options)
-    );  
-    */
-  }
-
-  await Promise.all(wallet_scan_promises);
-}
-
-// execute collected socket clients send function from options to prevent connection drops
-function socket_ping(options: options_i): void {
-  for (let i: number = 0; i < options.sockets.length; i++) {
-    if (options.sockets[i].readyState !== WebSocket.OPEN) {
-      continue;
-    }
-
-    options.sockets[i].send(
-      JSON.stringify({
-        jsonrpc: '2.0',
-        method: 'ping',
-        id: 1,
-      }),
-    );
-  }
-}
-
 export async function load_cron(options: options_i) {
   let resolve: Function = function (code: number) {};
 
   const cron = {
     jobs: new Array(5), // we currently have 5 jobs
-    open: function () {
+    open: function (): void {
       resolve = function () {};
 
       for (let i: number = 0; i < this.jobs.length; i++) {
         this.jobs[i].start();
       }
     },
-    close: function () {
+    close: function (): Promise<void> {
       for (let i: number = 0; i < this.jobs.length; i++) {
         this.jobs[i].stop();
       }
 
-      return new Promise((res) => {
+      return new Promise((res: Function): void => {
         for (let i: number = 0; i < this.jobs.length; i++) {
           if (this.jobs[i].finished === false) {
             resolve = res;
@@ -238,15 +247,38 @@ export async function load_cron(options: options_i) {
           }
         }
 
-        res(0);
+        res();
       });
     },
   };
 
   // every 9 seconds
-  cron.jobs[0] = new CronJob('*/9 * * * * *', async function () {
+  cron.jobs[0] = new CronJob('*/9 * * * * *', async function (): Promise<void> {
+    // a cron job locks the redis so it will prevent other
+    // duplicate cron jobs to execut if a user decides to
+    // execute parallel servers (this project) running next to each other
+    // that will only work if you have only single source of redis server
+
+    // even if the redis doesn't delete our key at the right time
+    // because of the active deletion logic of the expired keys
+    // the moment we hit new SET, it will trigger "lazy expiration"
+    const redis_lock: string | null = await options.redis.SET(
+      'cron-lock-0',
+      '1',
+      {
+        NX: true,
+        EX: 9,
+      },
+    );
+
+    // atomic redis cron lock
+    if (redis_lock === null) {
+      return;
+    }
+
     cron.jobs[0].finished = false;
 
+    // anyhting inside the Promise.all() are the jobs
     await Promise.all([wallet_scan(options), socket_ping(options)]);
 
     cron.jobs[0].finished = true;
@@ -260,8 +292,22 @@ export async function load_cron(options: options_i) {
     resolve(0);
   });
 
-  // every minute
-  cron.jobs[1] = new CronJob('59 * * * * *', async function () {
+  // every 59 seconds
+  cron.jobs[1] = new CronJob('59 * * * * *', async function (): Promise<void> {
+    const redis_lock: string | null = await options.redis.SET(
+      'cron-lock-1',
+      '1',
+      {
+        NX: true,
+        EX: 59,
+      },
+    );
+
+    // atomic redis cron lock
+    if (redis_lock === null) {
+      return;
+    }
+
     cron.jobs[1].finished = false;
 
     await Promise.all([redis_update_blockchain_prices(options)]);
@@ -278,7 +324,21 @@ export async function load_cron(options: options_i) {
   });
 
   // every hour
-  cron.jobs[2] = new CronJob('00 59 * * * *', async function () {
+  cron.jobs[2] = new CronJob('00 59 * * * *', async function (): Promise<void> {
+    const redis_lock: string | null = await options.redis.SET(
+      'cron-lock-2',
+      '1',
+      {
+        NX: true,
+        EX: config.time_one_hour_ms / 1000,
+      },
+    );
+
+    // atomic redis cron lock
+    if (redis_lock === null) {
+      return;
+    }
+
     cron.jobs[2].finished = false;
 
     await Promise.all([]);
@@ -295,42 +355,77 @@ export async function load_cron(options: options_i) {
   });
 
   // every midnight (UTC)
-  cron.jobs[3] = new CronJob('00 00 00 * * *', async function () {
-    cron.jobs[3].finished = false;
+  cron.jobs[3] = new CronJob(
+    '00 00 00 * * *',
+    async function (): Promise<void> {
+      const redis_lock: string | null = await options.redis.SET(
+        'cron-lock-3',
+        '1',
+        {
+          NX: true,
+          EX: config.time_one_day_ms / 1000,
+        },
+      );
 
-    await Promise.all([mongodb_backup()]);
-
-    cron.jobs[3].finished = true;
-
-    for (let i: number = 0; i < cron.jobs.length; i++) {
-      if (cron.jobs[i].finished === false) {
+      // atomic redis cron lock
+      if (redis_lock === null) {
         return;
       }
-    }
 
-    resolve(0);
-  });
+      cron.jobs[3].finished = false;
+
+      await Promise.all([mongodb_backup()]);
+
+      cron.jobs[3].finished = true;
+
+      for (let i: number = 0; i < cron.jobs.length; i++) {
+        if (cron.jobs[i].finished === false) {
+          return;
+        }
+      }
+
+      resolve(0);
+    },
+  );
 
   // every month (first day at 00:00)
-  cron.jobs[4] = new CronJob('00 00 00 1 * *', async function () {
-    cron.jobs[4].finished = false;
+  cron.jobs[4] = new CronJob(
+    '00 00 00 1 * *',
+    async function (): Promise<void> {
+      const redis_lock: string | null = await options.redis.SET(
+        'cron-lock-4',
+        '1',
+        {
+          NX: true,
+          EX: (config.time_one_day_ms * 30) / 1000,
+        },
+      );
 
-    await Promise.all([redis_update_exchange(options)]);
-
-    cron.jobs[4].finished = true;
-
-    for (let i: number = 0; i < cron.jobs.length; i++) {
-      if (cron.jobs[i].finished === false) {
+      // atomic redis cron lock
+      if (redis_lock === null) {
         return;
       }
-    }
 
-    resolve(0);
-  });
+      cron.jobs[4].finished = false;
+
+      await Promise.all([redis_update_exchange(options)]);
+
+      cron.jobs[4].finished = true;
+
+      for (let i: number = 0; i < cron.jobs.length; i++) {
+        if (cron.jobs[i].finished === false) {
+          return;
+        }
+      }
+
+      resolve(0);
+    },
+  );
 
   // redis_update_exchange(options);
   await redis_update_blockchain_prices(options);
   await wallet_scan(options);
+
   socket_ping(options);
 
   for (let i: number = 0; i < cron.jobs.length; i++) {

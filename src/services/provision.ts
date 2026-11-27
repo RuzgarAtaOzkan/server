@@ -2,7 +2,10 @@
 
 // INTERFACES
 import { Document, InsertOneResult, ObjectId, UpdateResult } from 'mongodb';
-import { options_i } from 'interfaces/loaders';
+import { options_i, redis_settings_i } from 'interfaces/loaders';
+
+// CONFIG
+import config from '../config';
 
 // UTILS/SERVICES
 import {
@@ -30,30 +33,106 @@ class service_provision_init {
     return provision;
   }
 
-  async create_provision(credentials: any): Promise<Document> {
-    await this.validator.create_provision(credentials);
+  async create_provision(credentials: any): Promise<any> {
+    // basket products
+    const products: Document[] =
+      await this.validator.create_provision(credentials);
 
-    let price: number = 0; // total price of basket
-    for (let i: number = 0; i < credentials.basket.length; i++) {
-      price += credentials.basket[i].price;
-    }
+    const settings: redis_settings_i = JSON.parse(
+      await this.options.redis.GET('settings'),
+    );
 
-    // send total price to Garanti BBVA's sanal pos page generationo api
+    // exchange values
+    const exchange: number = settings.exchange[credentials.currency];
+
+    // send the data to stripe' API
 
     const doc: Document = provision_create_doc(credentials);
-    const result: InsertOneResult =
+    const insert: InsertOneResult =
       await this.options.db.provisions.insertOne(doc);
-    doc._id = result.insertedId;
+    doc._id = insert.insertedId.toString().toLowerCase();
 
-    // const url_garanti: string = 'https://sanalposprovtest.garantibbva.com.tr/servlet/gt3dengine';
+    // products[] and basket[] arrays will guarantee array allignment with the products they set
 
-    return doc;
+    let params: URLSearchParams = new URLSearchParams();
+    for (let i: number = 0; i < credentials.basket.length; i++) {
+      // price of the product against the exchange value
+      // transformed for stripe API
+      const price: number = Math.round(products[i].price * exchange) * 100;
+
+      params.append('mode', 'payment');
+
+      params.append('billing_address_collection', 'required');
+      params.append('shipping_address_collection[allowed_countries][0]', 'TR');
+
+      params.append('success_url', config.ENV_URL_UI);
+      params.append('cancel_url', config.ENV_URL_UI);
+
+      params.append('metadata[provision_id]', doc._id);
+
+      params.append(
+        'line_items[' + i + '][price_data][currency]',
+        credentials.currency,
+      );
+
+      params.append(
+        'line_items[' + i + '][quantity]',
+        credentials.basket[i].quantity,
+      );
+
+      params.append(
+        'line_items[' + i + '][price_data][unit_amount]',
+        price.toString(),
+      );
+
+      params.append(
+        'line_items[' + i + '][price_data][product_data][name]',
+        products[i].name,
+      );
+
+      params.append(
+        'line_items[' + i + '][price_data][product_data][description]',
+        products[i].description,
+      );
+
+      params.append(
+        'line_items[' + i + '][price_data][product_data][images][0]',
+        JSON.parse(products[i].img)[0],
+      );
+    }
+
+    const res = await fetch('https://api.stripe.com/v1/checkout/sessions', {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer ' + config.ENV_API_KEY_STRIPE,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: params,
+    });
+
+    if (res.ok === false) {
+      await Promise.all([
+        res.text(),
+        this.options.db.provisions.deleteOne({ _id: insert.insertedId }),
+      ]);
+
+      return;
+    }
+
+    const data: any = await res.json();
+
+    this.options.db.provisions.updateOne(
+      { _id: insert.insertedId },
+      { $set: { stripe_id: data.id } },
+    );
+
+    return data;
   }
 
   async create_order(credentials: any): Promise<Document | null> {
     const provision: Document = await this.validator.create_order(credentials);
 
-    // we already parsed the basket in validator
+    // we parse the basket in validator
     // provision.basket = JSON.parse(provision.basket);
 
     for (let i: number = 0; i < provision.basket.length; i++) {
@@ -83,7 +162,6 @@ class service_provision_init {
     }
 
     const order: Document = order_create_doc(provision);
-    //order._id = provision._id;
 
     const order_insert: InsertOneResult =
       await this.options.db.orders.insertOne(order);

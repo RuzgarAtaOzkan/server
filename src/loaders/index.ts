@@ -19,14 +19,20 @@ import load_socket from './socket';
 import load_cron from './cron';
 import load_fastify from './fastify';
 
-// the project execution consists of 5 main component:
+// UTILS/COMMON
+import { freeze } from '../utils/common';
+
+// the project execution tree consists of 5 main components:
 //
-// 1: Redis service running on the machine
-// 2: MongoDB service running on the machine
+// 1: Redis (redis-server) service running on the machine
+// 2: MongoDB (mongod) service running on the machine
 // 3: WebSocket clients to communicate with blockchain data
 // 4: Cron jobs
 // 5: Fastify server
 export async function init(args: string = ''): Promise<void> {
+  // deep freeze the config object
+  freeze(config);
+
   if (config.ENV_API_KEY_CAPTCHA) {
     // verify the email service credentials
     const transporter: Transporter = nodemailer.createTransport({
@@ -85,7 +91,7 @@ export async function init(args: string = ''): Promise<void> {
       ')',
   );
 
-  // IMPORTANT: stop accepting new requests and wait for the ongoing ones to finish before exiting the process. Super important for the scenarios such as: systemctl restart server, otherwise the user's requests, mongodb writes, redis processes can cut in halfway which is a nightmare
+  // IMPORTANT: stop accepting new requests and wait for the ongoing ones to finish before exiting the process. Super important for the scenarios such as: systemctl restart iksirbaz-api, otherwise the user's requests, mongodb writes, redis processes can cut in halfway which is a nightmare
 
   process.on('SIGTERM', async function (): Promise<void> {
     // wait for the users to finish their requests (db writes, other async)

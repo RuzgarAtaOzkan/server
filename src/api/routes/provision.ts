@@ -1,12 +1,13 @@
 'use strict';
 
-// INTERFACES
-import { DeleteResult, Document, UpdateResult } from 'mongodb';
-import { FastifyInstance } from 'fastify';
-import { services_i } from 'interfaces/api';
+// MODULES
+import { Readable } from 'node:stream';
 
-// API > MIDDLEWARE
-import prevalidation from '../middleware/prevalidation';
+// INTERFACES
+import { Document } from 'mongodb';
+import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { services_i } from 'interfaces/api';
+import { options_i } from 'interfaces/loaders';
 
 // CONFIG
 import config from '../../config';
@@ -14,13 +15,13 @@ import config from '../../config';
 function bind_provision_routes(
   server: FastifyInstance,
   services: services_i,
-  options: any,
+  options: options_i,
 ): FastifyInstance {
   const routes = [
     {
       method: 'GET',
       url: config.endpoint_provisions,
-      handler: async function (request: any, reply: any) {
+      handler: async function (request: any, reply: any): Promise<void> {
         const credentials: any = { ...request.query };
 
         try {
@@ -36,9 +37,17 @@ function bind_provision_routes(
     {
       method: 'POST',
       url: config.endpoint_provisions,
-      handler: async function (request: any, reply: any) {
-        const credentials: any = {
-          ...request.body,
+      handler: async function (request: any, reply: any): Promise<void> {
+        const credentials = {
+          name: request.body.name,
+          email: request.body.email,
+          phone: request.body.phone,
+          city: request.body.city,
+          district: request.body.district,
+          address: request.body.address,
+          zip: request.body.zip,
+          basket: request.body.basket,
+          currency: request.body.currency,
           ip: request.ip,
         };
 
@@ -47,20 +56,43 @@ function bind_provision_routes(
             await services.provision.create_provision(credentials);
 
           reply.send(provision);
-        } catch (err: any) {
+        } catch (err: unknown) {
           reply.status(422).send(err);
         }
       },
     },
+
+    // webhook endpoint for stripe
     {
       method: 'POST',
       url: config.endpoint_provisions_payments,
-      handler: async function (request: any, reply: any) {
-        const credentials: any = {
-          ...request.body,
+      preParsing: async function (
+        request: any,
+        reply: any,
+        payload: any,
+      ): Promise<Readable> {
+        const chunks: Uint8Array[] = [];
 
-          ip: request.ip,
-          url: request.url,
+        // add the incoming chunk to chunks as Uint8Array type
+        for await (const chunk of payload) {
+          if (chunk instanceof Uint8Array) {
+            chunks.push(chunk);
+            continue;
+          }
+
+          chunks.push(new Uint8Array(chunk));
+        }
+
+        // concatenate the buffer array and encode it into utf-8
+        request.rawbody = Buffer.concat(chunks).toString('utf-8');
+
+        return Readable.from(request.rawbody);
+      },
+      handler: async function (request: any, reply: any): Promise<void> {
+        const credentials = {
+          signature: request.headers['stripe-signature'],
+          body: request.body,
+          rawbody: request.rawbody,
         };
 
         try {
@@ -75,7 +107,7 @@ function bind_provision_routes(
     },
   ];
 
-  for (let i = 0; i < routes.length; i++) {
+  for (let i: number = 0; i < routes.length; i++) {
     server.route(routes[i]);
   }
 

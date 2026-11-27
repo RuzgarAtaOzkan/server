@@ -264,6 +264,7 @@ class service_user_init {
     for (let i: number = 0; i < resolves.length; i++) {
       const session: redis_session_i | null = JSON.parse(resolves[i]);
 
+      // delete expired sessions from the list
       if (session === null) {
         this.options.redis.sendCommand([
           'LREM',
@@ -275,10 +276,10 @@ class service_user_init {
         continue;
       }
 
-      result[result.length] = session;
+      result.push(session);
 
       // current sid string in the sessions array alligned with the resolves array
-      result[result.length].sid = sessions[i];
+      result[result.length - 1].sid = sessions[i];
     }
 
     return result;

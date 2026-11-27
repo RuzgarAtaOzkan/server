@@ -13,7 +13,14 @@ export interface options_i {
 }
 
 export interface redis_settings_i {
-  exchange: object;
+  exchange:
+    | {
+        usd: number;
+        eur: number;
+        try: number;
+        aed: number;
+      }
+    | any;
   blockchains: {
     id: blockchain_t;
     price: number;
@@ -31,5 +38,3 @@ export interface redis_session_i {
   readonly remember: boolean;
   created_at: Date;
 }
-
-export interface redis_sessions_i {}

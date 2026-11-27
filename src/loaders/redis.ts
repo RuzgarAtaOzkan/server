@@ -18,16 +18,17 @@ export async function load_redis(options: options_i): Promise<RedisClientType> {
    * - "settings" => String
    * - "session:{sid}" => String
    * - "sessions:{user_id}" => List
+   * - "cron-lock-{job_index}" => string
    */
 
-  // provide a different IP address if you want to  connect to a different
-  //  machine, to scale in the future, we would want to have a single redis source to do things like setting limit in sessions count or other atomic stuff,
-  //  that is only achievable with a single source of redis service instance
+  // provide a different IP address if you want to  connect to a redis client on
+  // different machine, we would want to have a single redis source to do things like setting limit in sessions count or other atomic stuff,
+  //  that is only achievable with a single source of redis service
   const client: RedisClientType = createClient({
     url: config.ENV_REDIS_URL,
   });
 
-  client.on('error', (err: any) => {
+  client.on('error', function (err): void {
     console.info(
       `[  \x1b[31mERR\x1b[0m  ] Redis ${err.code} (PORT: \x1b[38;2;255;165;0m${err.port}\x1b[0m)\n`,
     );
@@ -60,7 +61,7 @@ export async function load_redis(options: options_i): Promise<RedisClientType> {
 
   // TODO: configure the initial settings values
   const settings: redis_settings_i = {
-    exchange: { USD: 1, AED: 3.6725, EUR: 0.8934, TRY: 50.34 }, // doviz burosu
+    exchange: { usd: 1, aed: 3.67, eur: 0.91, try: 50.62 }, // doviz burosu
     blockchains: blockchains,
   };
 

@@ -10,7 +10,7 @@ import config from '../config';
 // MODELS
 import models from '../models';
 
-// UTILS
+// UTILS/SERVICES
 import { user_create_doc } from '../utils/services';
 
 async function create_collection(
@@ -92,17 +92,10 @@ export async function load_mongodb(options: options_i): Promise<MongoClient> {
     await create_collection(models[model], client, options);
   }
 
-  // update admins role key strings with the new environment ROLE_KEY_ADMIN
-  const admins: Document[] = await options.db.users
-    .find({ role: config.role_admin })
-    .toArray();
-
-  for (let i: number = 0; i < admins.length; i++) {
-    await options.db.users.updateOne(
-      { _id: admins[i]._id, role: config.role_admin },
-      { $set: { role_key: config.ENV_ROLE_KEY_ADMIN } },
-    );
-  }
+  await options.db.users.updateMany(
+    { role: config.role_admin },
+    { $set: { role_key: config.ENV_ROLE_KEY_ADMIN } },
+  );
 
   /*
   admin user insertion for production init
@@ -110,7 +103,7 @@ export async function load_mongodb(options: options_i): Promise<MongoClient> {
     {
       name: 'Admin',
       username: 'admin',
-      email: 'admin@server.com',
+      email: 'admin@iksirbaz.com',
       password: '12345678',
     },
     options

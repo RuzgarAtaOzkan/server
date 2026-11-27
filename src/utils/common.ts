@@ -3,14 +3,18 @@
 // MODULES
 import crypto from 'node:crypto';
 
+// CONFIG
+import config from '../config';
+
 export function sleep(ms: number = 1000): Promise<void> {
   return new Promise((resolve: any, reject: any) => {
     setTimeout(resolve, ms);
   });
 }
 
-// deep freezes an object
-export function freeze(source: object) {
+// TODO:
+// deep freezes an object | array
+export function freeze(source: object): any {
   // returns if the surface of the object is frozen
   if (Object.isFrozen(source)) {
     return source;
@@ -18,10 +22,14 @@ export function freeze(source: object) {
 
   Object.freeze(source);
 
-  const values: any[] = Object.values(source);
+  const values = Object.values(source);
 
   for (let i: number = 0; i < values.length; i++) {
-    if (typeof values[i] !== 'object' || values[i] === null) {
+    if (values[i] === null) {
+      continue;
+    }
+
+    if (typeof values[i] !== config.type_object) {
       continue;
     }
 
@@ -119,18 +127,15 @@ export function strhasdup(
   return 1;
 }
 
-// length param should be an even number for bytes to work properly
-// 1 byte means 0xff for randomBytes() function
-export function random(length: number = 32, type: string = 'hex'): string {
+// 1 byte => 0xff
+// [0xff, 0xff] .toString('hex') => "ffff"
+export function random(length: number = 16, type: string = 'hex'): string {
   switch (type) {
     case 'hex':
-      return crypto.randomBytes(length / 2).toString('hex');
+      return crypto.randomBytes(length).toString('hex');
 
     case 'distinguishable':
-      return crypto
-        .randomBytes(length / 2)
-        .toString('hex')
-        .toUpperCase();
+      return crypto.randomBytes(length).toString('hex').toUpperCase();
 
     case 'url-safe':
       return crypto.randomBytes(length).toString('base64url');
@@ -145,7 +150,7 @@ export function random(length: number = 32, type: string = 'hex'): string {
       return numeric_result;
 
     default:
-      return crypto.randomBytes(length / 2).toString('hex');
+      return crypto.randomBytes(length).toString('hex');
   }
 }
 
